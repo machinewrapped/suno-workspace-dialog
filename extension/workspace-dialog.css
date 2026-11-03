@@ -1,0 +1,63 @@
+[role="dialog"][data-swd-mounted] .swd-bar { margin: 0 0 12px; }
+  [role="dialog"][data-swd-mounted] .swd-bar input { width: 100%; box-sizing: border-box; border: 1px solid #51545e; border-radius: 8px; background: #10121a; color: #fff; padding: 10px 12px; font: inherit; }
+  [role="dialog"][data-swd-mounted] .swd-status { font-size: 12px; color: #b7b9c2; margin-top: 6px; }
+  [role="dialog"][data-swd-mounted] .swd-retry { margin-top: 6px; color: inherit; border: 1px solid #51545e; border-radius: 6px; padding: 4px 8px; background: transparent; cursor: pointer; }
+  [role="dialog"][data-swd-mounted] .swd-sorted { display: flex; flex-direction: column; }
+  [role="dialog"][data-swd-mounted] .swd-sorted > [hidden] { display: none !important; }
+  [role="dialog"][data-swd-mounted] .overflow-y-auto > div:has(> div > div > img[alt^="Project image for "]) { min-height: 38px; padding: 5px 8px; }
+  [role="dialog"][data-swd-mounted] img[alt^="Project image for "] { display: none !important; }
+  [role="dialog"][data-swd-mounted] div:has(> img[alt^="Project image for "]) { display: none !important; }
+  [role="dialog"][data-swd-mounted] .overflow-y-auto .truncate { margin-left: -1rem; }
+
+/* Bound the modal as a flex column so only the workspace list scrolls. */
+[role="dialog"][data-swd-mounted] {
+  display: flex;
+  flex-direction: column;
+  height: min(42rem, calc(100dvh - 2rem));
+  max-height: calc(100dvh - 2rem) !important;
+  overflow: hidden !important;
+}
+[role="dialog"][data-swd-mounted] .swd-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto !important;
+  box-sizing: border-box;
+}
+[role="dialog"][data-swd-mounted] .swd-body > :not(.swd-content),
+[role="dialog"][data-swd-mounted] .swd-bar,
+[role="dialog"][data-swd-mounted] .swd-create {
+  flex: 0 0 auto;
+}
+[role="dialog"][data-swd-mounted] .swd-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none !important;
+  margin-bottom: 0;
+}
+[role="dialog"][data-swd-mounted] .swd-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none !important;
+  overflow-y: auto;
+}
+[role="dialog"][data-swd-mounted] .swd-create {
+  min-width: 0;
+}
+[role="dialog"][data-swd-mounted] .swd-create > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+[role="dialog"][data-swd-mounted] .swd-create input {
+  box-sizing: border-box;
+  min-width: 0;
+}
+@media (max-width: 420px) {
+  [role="dialog"][data-swd-mounted] .swd-create {
+    flex-direction: column;
+    gap: 8px;
+  }
+}

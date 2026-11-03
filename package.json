@@ -1,0 +1,17 @@
+{
+  "name": "suno-workspace-dialog",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Firefox enhancement for Suno workspace moves: full-list search, recent activity order and compact controls.",
+  "license": "MIT",
+  "scripts": {
+    "lint": "web-ext lint --source-dir extension --warnings-as-errors",
+    "build": "web-ext build --source-dir extension --artifacts-dir dist --overwrite-dest",
+    "test": "node tests/browser.test.cjs && node tests/layout.test.cjs",
+    "start": "web-ext run --source-dir extension"
+  },
+  "devDependencies": {
+    "web-ext": "10.7.0",
+    "playwright": "1.61.1"
+  }
+}

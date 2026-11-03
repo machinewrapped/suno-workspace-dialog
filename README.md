@@ -1,0 +1,27 @@
+# Suno Workspace Dialog
+
+An unofficial Firefox extension that improves Suno's Move to Workspace dialog with full-list search, compact rows, and the same recent-activity order used by the Create page's workspace selector.
+
+The complete workspace list loads up front with retries. The list scrolls within the dialog while search and Create Workspace remain visible. Moving tracks, keyboard navigation, and creating a workspace use Suno's existing controls and handlers.
+
+## Local testing
+
+Open Firefox's about:debugging#/runtime/this-firefox, select **Load Temporary Add-on**, and choose **dist/suno_workspace_dialog-0.1.0.zip**. Refresh Suno and open a track's **Manage > Move to Workspace** dialog. The temporary add-on lasts until Firefox closes.
+
+Version stays at **0.1.0** throughout local testing. Rebuilds replace the same ZIP.
+
+## Development
+
+Requires Node.js and npm. Run npm ci, then npm run lint, npm test, and npm run build. Install a Playwright Chromium browser with npx playwright install chromium, or set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH to an installed Chrome executable before running tests. npm start launches Firefox with the extension for development.
+
+## How it works
+
+The extension reuses Suno's authenticated workspace loader with the selector's sort, max_created_at_last_updated_clip. This reflects recent clip activity rather than a separate visit-history MRU. It fetches all pages and filters the native dialog state.
+
+Firefox page-object access connects to Suno's React context. This depends on Suno's internal structure; an unrecognized dialog is left unchanged. No account credentials are copied or stored by this extension, and it does not need extension storage or API host permissions.
+
+## Validation
+
+Offline browser fixtures cover selector ordering, eager pagination, search, delegated moves, duplicate injection, and visible Create controls at desktop, narrow, and short viewport sizes. The owner live-tested the extension in Firefox and approved the layout on 3 November 2026. See docs/TESTING.md.
+
+This project is independent of Album Grid for Suno.
