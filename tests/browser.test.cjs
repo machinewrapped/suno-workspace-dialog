@@ -71,7 +71,8 @@ async function openPicker(browser, { title, nativeState = false, failLoad = fals
     await page.close();
 
     const fallback = await openPicker(browser, { title: 'Move tracks to a workspace', nativeState: true, failLoad: true });
-    await fallback.getByRole('button', { name: 'Retry loading' }).waitFor();
+    await fallback.getByRole('button', { name: 'Failed to load full list. Click to retry.' }).waitFor();
+    assert.equal(await fallback.locator('.swd-status').textContent(), '');
     assert.equal(await fallback.evaluate(() => window.operation.pagination), true);
     await fallback.getByRole('searchbox').fill('native');
     await fallback.evaluate(() => {
@@ -86,7 +87,7 @@ async function openPicker(browser, { title, nativeState = false, failLoad = fals
     assert.deepEqual(await fallback.evaluate(() => window.operation.moves), ['native-a']);
     await fallback.getByRole('searchbox').fill('');
     await fallback.evaluate(() => { window.operation.failLoad = false; });
-    await fallback.getByRole('button', { name: 'Retry loading' }).click();
+    await fallback.getByRole('button', { name: 'Failed to load full list. Click to retry.' }).click();
     await fallback.waitForFunction(() => document.querySelector('.swd-status').textContent === '2 shown · 2 workspaces');
     assert.equal(await fallback.evaluate(() => window.operation.pagination), false);
     await fallback.close();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- Show a clear retry message when the full workspace list fails to load. Keep the workspace rows and scroll position steady when the message appears or disappears.
+
 ## 0.1.2
 
 - Identify the workspace picker by its list, creation controls, and Suno move handler so wording changes are less likely to break it.

@@ -151,8 +151,13 @@
     const bar = document.createElement('div'); bar.className = 'swd-bar';
     const input = document.createElement('input'); input.type = 'search'; input.placeholder = 'Search workspaces'; input.setAttribute('aria-label','Search workspaces'); input.disabled = true;
     const status = document.createElement('div'); status.className = 'swd-status'; status.setAttribute('role','status'); status.setAttribute('aria-live','polite');
-    const retry = document.createElement('button'); retry.type='button'; retry.className='swd-retry'; retry.textContent='Retry loading'; retry.hidden=true;
-    bar.append(input,status,retry); list.before(bar); dialog.dataset.swdMounted='true';
+    const retry = document.createElement('button'); retry.type='button'; retry.className='swd-retry'; retry.textContent='Failed to load full list. Click to retry.'; retry.hidden=true;
+    const feedback = document.createElement('div');
+    feedback.className = 'swd-feedback';
+    feedback.append(status, retry);
+    bar.append(input, feedback);
+    list.before(bar);
+    dialog.dataset.swdMounted = 'true';
     mountedDialogs.add(dialog);
     if (context) installCreation(controls, context, status);
     let all = null;
@@ -178,7 +183,7 @@
       matches = term ? rows.filter(row => row.textContent.toLocaleLowerCase().includes(term)) : [];
       matchIndex = -1;
       for (const row of matches) row.classList.add('swd-match');
-      status.textContent = term ? `${matches.length} matches in loaded workspaces` : 'Search loaded workspaces';
+      status.textContent = term ? `${matches.length} matches in loaded workspaces` : retry.hidden ? 'Search loaded workspaces' : '';
     };
     new MutationObserver(() => { if (!all) show(); }).observe(list, { childList: true, subtree: true, characterData: true });
     input.addEventListener('keydown', event => {
