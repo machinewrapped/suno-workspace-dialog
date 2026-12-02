@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- Identify the workspace picker by its list, creation controls, and Suno move handler so wording changes are less likely to break it.
+- Keep Suno’s scrolling and move controls available if the full list fails to load. Search highlights matches in loaded rows, and Enter jumps between them.
+
 ## 0.1.1
 
 - Recognize Suno’s renamed Move to workspace dialog so workspace search and ordering load again.

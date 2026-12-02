@@ -4,7 +4,7 @@
   if (globalThis.__sunoWorkspaceDialog) return;
   globalThis.__sunoWorkspaceDialog = true;
   const SORT = 'max_created_at_last_updated_clip';
-  const states = new WeakMap();
+  const mountedDialogs = new WeakSet();
   function fibers(node) {
     const raw = node.wrappedJSObject || node;
     const key = Object.keys(raw).find(k => k.startsWith('__reactFiber$'));
@@ -23,15 +23,23 @@
   }
   function contextFor(dialog) {
     // Identify by the native move callback and state shapes, rather than minified component names.
-    for (const fiber of fibers(dialog)) {
+    const ancestors = fibers(dialog);
+    for (const fiber of ancestors) {
       if (typeof fiber.memoizedProps?.onProjectClick !== 'function' || typeof fiber.memoizedProps?.onClose !== 'function') continue;
       const hs = hooks(fiber);
-      const index = hs.findIndex((h, i) => Array.isArray(h.memoizedState) && h.queue?.dispatch &&
-        typeof hs[i-1]?.memoizedState === 'boolean' && typeof hs[i+1]?.memoizedState === 'string' &&
-        typeof hs[i+2]?.memoizedState === 'number');
-      if (index < 0) continue;
+      const matches = hs.map((hook, index) => ({ hook, index })).filter(({ hook, index }) =>
+        Array.isArray(hook.memoizedState) && typeof hook.queue?.dispatch === 'function' &&
+        hook.memoizedState.every(project => typeof project?.id === 'string') &&
+        typeof hs[index - 3]?.memoizedState === 'boolean' &&
+        Number.isInteger(hs[index - 2]?.memoizedState) &&
+        typeof hs[index - 1]?.memoizedState === 'boolean' &&
+        typeof hs[index - 1]?.queue?.dispatch === 'function' &&
+        typeof hs[index + 1]?.memoizedState === 'string' &&
+        typeof hs[index + 2]?.memoizedState === 'number');
+      if (matches.length !== 1) continue;
+      const { index } = matches[0];
       let root;
-      for (const ancestor of [fiber, ...fibers(dialog)]) {
+      for (const ancestor of [fiber, ...ancestors]) {
         for (let dep = ancestor.dependencies?.firstContext; dep; dep = dep.next) {
           const value = dep.memoizedValue;
           if (typeof value?.project?.fetchProjectsList === 'function') { root = value; break; }
@@ -45,12 +53,9 @@
   }
   const pageValue = value => typeof cloneInto === 'function' ? cloneInto(value, window.wrappedJSObject) : value;
   function dispatch(hook, value) { hook.queue.dispatch(pageValue(value)); }
-  function installCreation(dialog, context, status) {
-    const footer=dialog.querySelector('.swd-create');
-    const field=footer?.querySelector('input');
-    const button=footer?.querySelector('button');
+  function installCreation({ footer, field, button }, context, status) {
     const project=context.root.project, menus=context.root.menus;
-    if(!field || !button || !menus || typeof project.createProject!=='function' ||
+    if(typeof menus?.setSelected!=='function' || typeof project.createProject!=='function' ||
       typeof project.moveClipsToProject!=='function' || typeof project.apiClient?.GET!=='function') return;
     let busy=false, pending=null;
     const confirmMove=async task=>{
@@ -109,75 +114,143 @@
       event.preventDefault();event.stopImmediatePropagation();createAndMove();
     },true);
   }
+  function findControls(dialog) {
+    // The creation footer follows the list. Use its controls and the list's scroll behavior.
+    for (const field of dialog.querySelectorAll('input:not([type]), input[type="text"]')) {
+      if (field.maxLength !== 100 && field.placeholder !== 'Untitled Workspace') continue;
+      for (let footer = field.parentElement; footer && footer !== dialog; footer = footer.parentElement) {
+        const list = footer.previousElementSibling;
+        if (!list || !/^(auto|scroll)$/.test(getComputedStyle(list).overflowY)) continue;
+        const buttons = footer.querySelectorAll('button');
+        if (buttons.length !== 1 || list.parentElement === dialog) continue;
+        return { list, footer, field, button: buttons[0] };
+      }
+    }
+    return null;
+  }
+  function isWorkspaceDialog(dialog, controls) {
+    // With no recognizable React state, require the dialog title and its creation controls.
+    const title = dialog.getAttribute('aria-labelledby')?.trim().split(/\s+/)
+      .map(id => document.getElementById(id)?.textContent || '').join(' ');
+    const label = title?.trim() || dialog.getAttribute('aria-label')?.trim() || '';
+    return /^move\s+(?:(?:tracks?|songs?)\s+)?to\s+(?:a\s+)?workspace$/i.test(label) &&
+      /^(?:create|creating)\b/i.test(controls.button.textContent.trim());
+  }
   function mount(dialog) {
-    if (states.has(dialog)) return;
-    const titleId = dialog.getAttribute('aria-labelledby');
-    const title = titleId && document.getElementById(titleId);
-    const label = title?.textContent || dialog.getAttribute('aria-label') || '';
-    if (!/^move to workspace$/i.test(label.trim()) || !dialog.querySelector('input[placeholder="Untitled Workspace"]')) return;
+    if (mountedDialogs.has(dialog)) return;
+    const controls = findControls(dialog);
+    if (!controls) return;
     const context = contextFor(dialog);
-    if (!context) return;
-    const list = dialog.querySelector('img[alt^="Project image for "]')?.closest('.overflow-y-auto');
-    if (!list) return;
+    if (!context && !isWorkspaceDialog(dialog, controls)) return;
+    const { list, footer } = controls;
     const content = list.parentElement;
     content.classList.add('swd-content');
-    content.parentElement.classList.add('swd-body');
+    if (content.parentElement !== dialog) content.parentElement.classList.add('swd-body');
     list.classList.add('swd-list');
-    list.nextElementSibling?.classList.add('swd-create');
+    footer.classList.add('swd-create');
     const bar = document.createElement('div'); bar.className = 'swd-bar';
     const input = document.createElement('input'); input.type = 'search'; input.placeholder = 'Search workspaces'; input.setAttribute('aria-label','Search workspaces'); input.disabled = true;
     const status = document.createElement('div'); status.className = 'swd-status'; status.setAttribute('role','status'); status.setAttribute('aria-live','polite');
     const retry = document.createElement('button'); retry.type='button'; retry.className='swd-retry'; retry.textContent='Retry loading'; retry.hidden=true;
     bar.append(input,status,retry); list.before(bar); dialog.dataset.swdMounted='true';
-    installCreation(dialog,context,status);
-    const state = {all:[], busy:false, context, input, status, retry}; states.set(dialog,state);
+    mountedDialogs.add(dialog);
+    if (context) installCreation(controls, context, status);
+    let all = null;
+    let busy = false;
+    let matches = [];
+    let matchIndex = -1;
+    const query = () => input.value.trim().toLocaleLowerCase();
     const show = () => {
-      if (!dialog.isConnected) return;
-      const q=input.value.trim().toLocaleLowerCase();
-      const shown=state.all.filter(p=>!q||p.name.toLocaleLowerCase().includes(q));
-      dispatch(context.data,shown); dispatch(context.more,false);
-      status.textContent = `${shown.length} shown · ${state.all.length} workspaces`;
+      if (busy || !dialog.isConnected) return;
+      const term = query();
+      if (all) {
+        const current = contextFor(dialog);
+        if (current) {
+          const shown = all.filter(project => !term || project.name.toLocaleLowerCase().includes(term));
+          dispatch(current.data, shown);
+          status.textContent = `${shown.length} shown · ${all.length} workspaces`;
+          return;
+        }
+        all = null;
+      }
+      for (const row of matches) row.classList.remove('swd-match');
+      const rows = [...list.children].filter(row => row.matches('button, [role="button"]') || row.querySelector('.truncate, img'));
+      matches = term ? rows.filter(row => row.textContent.toLocaleLowerCase().includes(term)) : [];
+      matchIndex = -1;
+      for (const row of matches) row.classList.add('swd-match');
+      status.textContent = term ? `${matches.length} matches in loaded workspaces` : 'Search loaded workspaces';
     };
+    new MutationObserver(() => { if (!all) show(); }).observe(list, { childList: true, subtree: true, characterData: true });
+    input.addEventListener('keydown', event => {
+      if (all || event.key !== 'Enter' || event.isComposing || !matches.length) return;
+      event.preventDefault();
+      const next = matchIndex < 0 ? (event.shiftKey ? matches.length - 1 : 0) :
+        (matchIndex + (event.shiftKey ? -1 : 1) + matches.length) % matches.length;
+      matchIndex = next;
+      matches[next].scrollIntoView({ block: 'center' });
+    });
     const load = async () => {
-      if(state.busy) return; state.busy=true; input.disabled=true; retry.hidden=true;
-      status.textContent='Loading workspaces…';
+      if (busy) return;
+      const initial = contextFor(dialog);
+      if (!initial) { input.disabled = false; show(); return; }
+      busy = true;
+      input.disabled = true;
+      retry.hidden = true;
+      status.textContent = 'Loading workspaces…';
       try {
-        // Let the modal's initial native fetch settle, then disable its scroll pagination.
-        for(let i=0;i<100;i++) {
-          const current=contextFor(dialog);
-          if(!dialog.isConnected) return;
-          if(current && !current.loading?.memoizedState) { Object.assign(context,current); break; }
-          await new Promise(resolve=>setTimeout(resolve,100));
-          if(i===99) throw Error('Suno is still loading. Please retry.');
-        }
-        dispatch(context.more,false);
-        const byId=new Map(); let finished=false;
-        for(let page=1;page<=1000;page++) {
-          if(!dialog.isConnected) return;
+        const byId = new Map();
+        let finished = false;
+        for (let page = 1; page <= 1000 && dialog.isConnected; page++) {
           let result;
-          for(let attempt=0;attempt<3;attempt++) {
-            try { result=await context.root.project.fetchProjectsList(pageValue({page,sort:SORT,showTrashed:false,excludeShared:false}));
-              if(!result||!Array.isArray(result.projects)) throw Error('Unexpected workspace response');
-              if(!result.projects.length && byId.size < Number(result.numTotalResults)) throw Error('Incomplete workspace response');
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              result = await initial.root.project.fetchProjectsList(pageValue({ page, sort: SORT, showTrashed: false, excludeShared: false }));
+              if (!result || !Array.isArray(result.projects) || !Number.isInteger(result.numTotalResults) ||
+                  (!result.projects.length && byId.size < result.numTotalResults)) throw Error('Incomplete workspace response');
               break;
-            } catch(error) {if(attempt===2)throw error;await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));}
+            } catch (error) {
+              if (attempt === 2 || !dialog.isConnected) throw error;
+              await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+            }
           }
-          const before=byId.size;
-          for(const project of result.projects) {
-            if(typeof project.id!=='string'||typeof project.name!=='string') throw Error('Unexpected workspace format');
-            byId.set(project.id,project);
+          const before = byId.size;
+          for (const project of result.projects) {
+            if (typeof project.id !== 'string' || typeof project.name !== 'string') throw Error('Unexpected workspace format');
+            byId.set(project.id, project);
           }
-          status.textContent=`Loading workspaces… ${byId.size}`;
-          if(!result.projects.length || byId.size>=Number(result.numTotalResults)) {finished=true;break;}
-          if(byId.size===before)throw Error('Suno repeated a workspace page. Please retry.');
+          status.textContent = `Loading workspaces… ${byId.size}`;
+          if (byId.size >= result.numTotalResults) { finished = true; break; }
+          if (byId.size === before) throw Error('Suno repeated a workspace page. Please retry.');
         }
-        if(!finished) throw Error('Workspace list exceeded the loading limit.');
-        state.all=[...byId.values()].map(p=>({ ...p }));
-        input.disabled=false; show(); input.focus();
-      } catch(error) {status.textContent='Could not load the complete workspace list. Retry or close and reopen the dialog.';retry.hidden=false;console.warn('Suno Workspace Dialog:',error.message);}
-      finally {state.busy=false;}
+        if (!dialog.isConnected) return;
+        if (!finished) throw Error('Workspace list exceeded the loading limit.');
+        // Keep native pagination available unless the complete list is ready to replace it.
+        for (let i = 0; i < 100 && dialog.isConnected; i++) {
+          const current = contextFor(dialog);
+          if (current && !current.loading.memoizedState) {
+            const projects = [...byId.values()].map(project => ({ ...project }));
+            dispatch(current.more, false);
+            all = projects;
+            break;
+          }
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+        if (!all && dialog.isConnected) throw Error('Suno is still loading. Please retry.');
+      } catch (error) {
+        retry.hidden = false;
+        console.warn('Suno Workspace Dialog:', error.message);
+      } finally {
+        busy = false;
+        if (dialog.isConnected) {
+          input.disabled = false;
+          show();
+          if (document.activeElement === dialog) input.focus();
+        }
+      }
     };
-    input.addEventListener('input',show); retry.addEventListener('click',load); load();
+    input.addEventListener('input', show);
+    retry.addEventListener('click', load);
+    load();
   }
   let scheduled=false;
   const scan=()=>{scheduled=false;for(const dialog of document.querySelectorAll('[role="dialog"]'))mount(dialog);};
