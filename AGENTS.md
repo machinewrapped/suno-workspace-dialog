@@ -4,4 +4,4 @@ Keep changes local while the owner live-tests them. Do not push commits, tags or
 
 Provide an updated local ZIP for live testing. Preserve the native List view when changing Grid presentation.
 
-Keep the version number fixed during local testing and replace the same test ZIP. Bump versions only for an owner-approved release.
+Use npm run build for live testing. It appends .1 to the current release version in the packaged manifest, labels the add-on Test, and writes to dist/test/. Rebuilds keep that test version until the next approved release. For an owner-approved release, bump the version in the manifest, package.json, and package-lock.json, then use npm run build:release. That command preserves existing release ZIPs.

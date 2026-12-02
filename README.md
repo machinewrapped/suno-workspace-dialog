@@ -2,13 +2,15 @@
 
 An unofficial Firefox extension that improves Suno's Move to Workspace dialog with full-list search, compact rows, and the same recent-activity order used by the Create page's workspace selector.
 
-The complete workspace list loads up front with retries. The list scrolls within the dialog while search and Create Workspace remain visible. Moving tracks, keyboard navigation, and creating a workspace use Suno's existing controls and handlers.
+The complete workspace list loads up front with retries. The list scrolls within the dialog while search and Create Workspace remain visible. Existing workspace moves and keyboard navigation use Suno's controls. Creating a workspace captures selected track IDs before the request, uses Suno's create and move methods, and checks the destination before closing. Failed moves can be retried against the created workspace.
 
 ## Local testing
 
-Open Firefox's about:debugging#/runtime/this-firefox, select **Load Temporary Add-on**, and choose **dist/suno_workspace_dialog-0.1.0.zip**. Refresh Suno and open a track's **Manage > Move to Workspace** dialog. The temporary add-on lasts until Firefox closes.
+Open Firefox's about:debugging#/runtime/this-firefox, select **Load Temporary Add-on**, and choose the latest **Suno Workspace Dialog (Test)** ZIP under `dist/test/`. For example, the test build after release 0.1.1 is `suno_workspace_dialog_test-0.1.1.1.zip`. Refresh Suno and open a track's **Manage > Move to Workspace** dialog. The temporary add-on lasts until Firefox closes.
 
-Version stays at **0.1.0** throughout local testing. Rebuilds replace the same ZIP.
+Run `npm run build` for local testing. The build appends `.1` to the release version in a temporary copy of the manifest and replaces that test ZIP on each rebuild. Firefox shows the add-on as **Suno Workspace Dialog (Test)**. It shares the release add-on ID so you can switch builds in the same profile.
+
+After live-test approval, bump the release version in the manifest, package.json, and package-lock.json. Run `npm run build:release` to create the approved ZIP at the top level of `dist/`. This command refuses to overwrite an existing ZIP.
 
 ## Development
 

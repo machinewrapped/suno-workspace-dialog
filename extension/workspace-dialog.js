@@ -45,9 +45,76 @@
   }
   const pageValue = value => typeof cloneInto === 'function' ? cloneInto(value, window.wrappedJSObject) : value;
   function dispatch(hook, value) { hook.queue.dispatch(pageValue(value)); }
+  function installCreation(dialog, context, status) {
+    const footer=dialog.querySelector('.swd-create');
+    const field=footer?.querySelector('input');
+    const button=footer?.querySelector('button');
+    const project=context.root.project, menus=context.root.menus;
+    if(!field || !button || !menus || typeof project.createProject!=='function' ||
+      typeof project.moveClipsToProject!=='function' || typeof project.apiClient?.GET!=='function') return;
+    let busy=false, pending=null;
+    const confirmMove=async task=>{
+      for(let attempt=0;attempt<3;attempt++) {
+        const found=new Set(); let previous='';
+        for(let page=1;page<=1000;page++) {
+          const result=await project.apiClient.GET('/api/project/{project_id}',pageValue({params:{path:{project_id:task.workspace.id},query:{page}}}));
+          if(!result?.data || result.error) throw Error('Could not check the destination workspace.');
+          const entries=result.data.project_clips;
+          if(!Array.isArray(entries)) throw Error('Unexpected destination workspace response.');
+          for(const entry of entries) if(entry.clip?.id) found.add(entry.clip.id);
+          if(task.ids.every(id=>found.has(id))) return true;
+          const signature=entries.map(entry=>entry.clip?.id).join(',');
+          if(!entries.length || signature===previous || found.size>=Number(result.data.clip_count)) break;
+          previous=signature;
+        }
+        if(attempt<2) await new Promise(resolve=>setTimeout(resolve,500));
+      }
+      return false;
+    };
+    const createAndMove=async()=>{
+      if(busy) return;
+      const ids=pending?.ids || Array.from(menus.selectedClipIds || []);
+      const name=field.value.trim();
+      if(!pending && !name) {field.focus();return;}
+      if(!ids.length) {status.textContent='No tracks are selected. Close this dialog and select the tracks again.';return;}
+      busy=true;button.disabled=true;field.disabled=true;
+      try {
+        if(!pending) {
+          const inCreate=location.pathname.startsWith('/create');
+          pending={ids:[...ids],source:inCreate?project.currentProjectId:'default',inCreate,name,workspace:null};
+        }
+        if(!pending.workspace) {
+          status.textContent='Creating workspace…';
+          const workspace=await project.createProject(pending.name,'');
+          if(!workspace?.id) throw Error('Workspace creation failed.');
+          pending.workspace={id:workspace.id,name:workspace.name || pending.name};
+        }
+        status.textContent='Moving tracks…';
+        // Retain the IDs captured before creation, even if Suno clears the menu selection while awaiting it.
+        await project.moveClipsToProject(pageValue(pending.ids.map(id=>({id}))),pending.workspace.id,pending.source,pending.inCreate);
+        if(!await confirmMove(pending)) throw Error('The tracks were not found in the new workspace.');
+        menus.setSelected(pageValue(new Set()));
+        context.fiber.memoizedProps.onClose();
+      } catch(error) {
+        status.textContent=pending?.workspace ? 'Workspace created, but the move could not be confirmed. Click Create Workspace to retry the move.' : 'Could not create the workspace. Click Create Workspace to retry.';
+        console.warn('Suno Workspace Dialog: create and move:',error.message);
+      } finally {busy=false;button.disabled=false;field.disabled=false;}
+    };
+    footer.addEventListener('click',event=>{
+      if(!button.contains(event.target)) return;
+      event.preventDefault();event.stopImmediatePropagation();createAndMove();
+    },true);
+    field.addEventListener('keydown',event=>{
+      if(event.key!=='Enter' || event.isComposing) return;
+      event.preventDefault();event.stopImmediatePropagation();createAndMove();
+    },true);
+  }
   function mount(dialog) {
     if (states.has(dialog)) return;
-    if (!dialog.textContent.includes('Move to Workspace') || !dialog.querySelector('input[placeholder="Untitled Workspace"]')) return;
+    const titleId = dialog.getAttribute('aria-labelledby');
+    const title = titleId && document.getElementById(titleId);
+    const label = title?.textContent || dialog.getAttribute('aria-label') || '';
+    if (!/^move to workspace$/i.test(label.trim()) || !dialog.querySelector('input[placeholder="Untitled Workspace"]')) return;
     const context = contextFor(dialog);
     if (!context) return;
     const list = dialog.querySelector('img[alt^="Project image for "]')?.closest('.overflow-y-auto');
@@ -62,6 +129,7 @@
     const status = document.createElement('div'); status.className = 'swd-status'; status.setAttribute('role','status'); status.setAttribute('aria-live','polite');
     const retry = document.createElement('button'); retry.type='button'; retry.className='swd-retry'; retry.textContent='Retry loading'; retry.hidden=true;
     bar.append(input,status,retry); list.before(bar); dialog.dataset.swdMounted='true';
+    installCreation(dialog,context,status);
     const state = {all:[], busy:false, context, input, status, retry}; states.set(dialog,state);
     const show = () => {
       if (!dialog.isConnected) return;
